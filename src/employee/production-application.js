@@ -2213,7 +2213,7 @@ export function createProductionEmployeeApplication({
       });
     };
 
-    async function refresh(focusRequestId = null) {
+    async function refresh(focusRequestId = null, refreshControl = null) {
       const generation = ++refreshGeneration;
       if (!isCurrent(generation)) return;
       closeDetachedPrintWindows();
@@ -2238,6 +2238,7 @@ export function createProductionEmployeeApplication({
           const submitted = requests.find(request => request.id === submissionNotice.requestId);
           if (!submitted || !['Submitted', 'In Review'].includes(submitted.status)) submissionNotice = null;
         }
+        const restoreRefreshFocus = refreshControl !== null && document.activeElement === refreshControl;
         catalog = nextCatalog;
         authorityProjectionInvalid = false;
         clear(root);
@@ -2246,10 +2247,11 @@ export function createProductionEmployeeApplication({
         committedProjectionGeneration = generation;
         interactiveProjectionGeneration = generation;
         const refreshButton = button(t('production.common.refresh'));
-        refreshButton.addEventListener('click', () => { void refresh(); });
+        refreshButton.addEventListener('click', () => { void refresh(null, refreshButton); });
         if (!requests.length) {
           root.appendChild(el('div', { className: 'button-row' }, [refreshButton]));
           root.appendChild(el('p', { className: 'info-box', text: t('requests.none') }));
+          if (restoreRefreshFocus) refreshButton.focus();
           renderSubmissionNotice(generation);
           restorePendingSubmissionFocus(generation);
           return;
@@ -2495,6 +2497,7 @@ export function createProductionEmployeeApplication({
           }
         }
         showDisplay(requestDisplay);
+        if (restoreRefreshFocus) refreshButton.focus();
         renderSubmissionNotice(generation);
         restorePendingSubmissionFocus(generation);
         if (focusRequestId) {
