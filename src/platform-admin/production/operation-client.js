@@ -26,6 +26,7 @@ async function challenge(response,readPending,ErrorType) {
 export function createPlatformOperationClient({ origin = globalThis.location?.origin, fetchImpl = globalThis.fetch,
   csrfTokenProvider,refreshSession,onPrompt=()=>{},readPending,confirm,ErrorType,errorPrefix,
   describeOperation=()=>null,
+  onResponseError=()=>{},
   onSessionRefreshRequired = () => globalThis.location?.reload() } = {}) {
   if (typeof fetchImpl !== 'function' || typeof csrfTokenProvider !== 'function' || typeof refreshSession !== 'function'
     || typeof onPrompt!=='function' || typeof onSessionRefreshRequired!=='function' || typeof readPending!=='function'
@@ -88,7 +89,7 @@ export function createPlatformOperationClient({ origin = globalThis.location?.or
     });tail=result.catch(()=>{});
     return result.finally(()=>{ queued--; });
   }
-  const client = createApiClient({ baseUrl: '/api/v1/platform/', origin, csrfTokenProvider,
+  const client = createApiClient({ baseUrl: '/api/v1/platform/', origin, csrfTokenProvider,onResponseError,
     fetchImpl(url, init) {
       const context=describeOperation(url,init);
       const path = new URL(url).pathname;

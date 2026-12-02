@@ -61,6 +61,18 @@ operatorId, roles, permissions, assurance, expiresAt, stepUpExpiresAt, csrfToken
 
 Unknown keys, roles, permissions, role/permission combinations, assurance values, expired sessions, or malformed timestamps invalidate the whole projection. The CSRF token remains in memory and the opaque session cookie remains `HttpOnly`.
 
+A parsed HTTP403 with the exact server code `PLATFORM_CSRF_INVALID` invalidates
+the current protected document, including its caches, queued work and operation
+dialog. It does not assert that the server session expired. The existing focused
+authentication surface instead explains that the page's security proof is stale
+and offers an explicit application reload in DE/EN. No request, proof challenge
+or business mutation is automatically repeated. Reload obtains a new session
+projection; the operator must deliberately select the action again. Other403
+responses remain resource authorization failures. The shared API response-error
+observer receives only the existing bounded parsed error and cannot turn a
+refusal into a successful response. Ordinary, exact-operation and Microsoft
+status clients share the same protected document boundary.
+
 The browser uses these fixed authentication routes:
 
 - sign in: `GET /api/v1/platform/auth/microsoft/login`;
