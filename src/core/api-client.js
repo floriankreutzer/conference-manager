@@ -198,9 +198,16 @@ export function createApiClient({
   origin = globalThis.location?.origin,
   fetchImpl = globalThis.fetch,
   csrfTokenProvider,
+  onResponseError = () => {},
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new ApiSecurityError('FETCH_UNAVAILABLE');
+  if (typeof onResponseError !== 'function') throw new ApiSecurityError('API_RESPONSE_ERROR_OBSERVER_INVALID');
   const base = normalizeBaseUrl(baseUrl, origin);
+  async function rejectResponse(response) {
+    const error = await responseError(response);
+    onResponseError(error);
+    throw error;
+  }
 
   return Object.freeze({
     async createDemoCatalogueImage(ownerKind, ownerId, file, { signal } = {}) {
@@ -218,7 +225,7 @@ export function createApiClient({
         ...(signal === undefined ? {} : { signal: normalizedSignal(signal) }),
         body: file,
       });
-      if (!response.ok) throw await responseError(response);
+      if (!response.ok) return rejectResponse(response);
       return parseJsonResponse(response);
     },
     async removeDemoCatalogueImage(assetId, { signal } = {}) {
@@ -231,7 +238,7 @@ export function createApiClient({
         headers: { ...csrfHeader('DELETE', csrfTokenProvider) },
         ...(signal === undefined ? {} : { signal: normalizedSignal(signal) }),
       });
-      if (!response.ok) throw await responseError(response);
+      if (!response.ok) return rejectResponse(response);
       return null;
     },
     async replaceDemoCatalogueImage(assetId, file, { signal } = {}) {
@@ -248,7 +255,7 @@ export function createApiClient({
         ...(signal === undefined ? {} : { signal: normalizedSignal(signal) }),
         body: file,
       });
-      if (!response.ok) throw await responseError(response);
+      if (!response.ok) return rejectResponse(response);
       return parseJsonResponse(response);
     },
     async uploadRoomImage(path, file, { signal } = {}) {
@@ -268,7 +275,7 @@ export function createApiClient({
         ...(signal === undefined ? {} : { signal: normalizedSignal(signal) }),
         body: file,
       });
-      if (!response.ok) throw await responseError(response);
+      if (!response.ok) return rejectResponse(response);
       return parseJsonResponse(response);
     },
     async request(path, { method = 'GET', body, signal, idempotencyKey, ifMatchVersion } = {}) {
@@ -292,7 +299,7 @@ export function createApiClient({
         ...(abortSignal === undefined ? {} : { signal: abortSignal }),
         ...(serialized === undefined ? {} : { body: serialized }),
       });
-      if (!response.ok) throw await responseError(response);
+      if (!response.ok) return rejectResponse(response);
       return parseJsonResponse(response);
     },
   });

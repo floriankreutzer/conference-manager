@@ -1,4 +1,5 @@
 import { normalizePlatformOperatorSession, PlatformAdminContractError } from '../contracts.js';
+import { ApiSecurityError } from '../../core/api-client.js';
 
 export const PLATFORM_ADMIN_SIGN_IN_PATH = '/api/v1/platform/auth/microsoft/login';
 export const PLATFORM_ADMIN_STEP_UP_PATH = '/api/v1/platform/auth/microsoft/step-up';
@@ -29,15 +30,22 @@ export function createPlatformSessionBoundary({ fetchImpl = globalThis.fetch, on
   }
   let active = false, expired = false;
   const lifetime = new AbortController();
-  function expire() {
+  function invalidate(reason) {
     if (!active || expired) return;
     expired = true;
     lifetime.abort();
-    onExpired();
+    onExpired(reason);
   }
+  function expire() { invalidate('expired'); }
   return Object.freeze({
     activate() { if (!expired) active = true; },
     expire,
+    onResponseError(error) {
+      // Only the parsed Platform rejection identifies a stale document proof.
+      // Other403 responses remain resource denials, never a login/retry signal.
+      if (error instanceof ApiSecurityError && error.code === 'HTTP_403'
+        && error.serverCode === 'PLATFORM_CSRF_INVALID') invalidate('csrf');
+    },
     get expired() { return expired; },
     stop() { lifetime.abort(); },
     async fetch(url, options = {}) {

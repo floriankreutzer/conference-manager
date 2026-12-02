@@ -12,7 +12,8 @@ export async function loadPlatformMicrosoftConfiguration(apiClient) {
 export function createPlatformMicrosoftOperationsClient({ origin=globalThis.location?.origin,fetchImpl=globalThis.fetch,
   csrfTokenProvider,confirmation,...options }={}) {
   if (typeof confirmation!=='function') throw new TypeError('PLATFORM_MICROSOFT_CONFIRMATION_PORT_REQUIRED');
-  const statusClient=createApiClient({ origin,fetchImpl,csrfTokenProvider,baseUrl: '/api/v1/platform/' });
+  const statusClient=createApiClient({ origin,fetchImpl,csrfTokenProvider,baseUrl: '/api/v1/platform/',
+    onResponseError: options.onResponseError });
   const client=createPlatformOperationClient({ ...options,origin,fetchImpl,csrfTokenProvider,
     ErrorType: PlatformMicrosoftOperationError,errorPrefix: 'PLATFORM_MICROSOFT',
     readPending: value=>requirePlatformMicrosoftOperationChallenge(value,origin),

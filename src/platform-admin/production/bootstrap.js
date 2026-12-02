@@ -29,7 +29,7 @@ async function bootstrapProductionPlatformAdmin() {
   let csrfToken = null;const presentationFlags=featureFlags.forProtectedDocument(globalThis.document);
   let application=null,operationPresentation=null,protectedClient=null,keyManagement=null;
   let customerInvitations=null,syntheticWorkspace=null,ownerCustomer=null;
-  const boundary=createPlatformSessionBoundary({ onExpired() {
+  const boundary=createPlatformSessionBoundary({ onExpired(reason) {
     csrfToken=null;
     delete document.documentElement.dataset.authenticationReady;
     protectedClient?.stop();keyManagement?.stop();syntheticWorkspace?.stop();ownerCustomer?.stop();
@@ -37,8 +37,9 @@ async function bootstrapProductionPlatformAdmin() {
     const title=el('h2'),description=el('p'),retry=button('',{ className: 'primary' });
     const content=el('section',{ className: 'card platform-admin-session-gate',attrs: { role: 'alert' } },[title,description,retry]);
     const translate=()=>{
-      title.textContent=t('platformAdmin.session.expiredTitle');description.textContent=t('platformAdmin.session.expiredText');
-      retry.textContent=t('platformAdmin.session.signIn');
+      title.textContent=t(reason==='csrf' ? 'platformAdmin.session.changedTitle' : 'platformAdmin.session.expiredTitle');
+      description.textContent=t(reason==='csrf' ? 'platformAdmin.session.changedText' : 'platformAdmin.session.expiredText');
+      retry.textContent=t(reason==='csrf' ? 'platformAdmin.session.reload' : 'platformAdmin.session.signIn');
     };
     translate();retry.addEventListener('click',()=>globalThis.location.reload());
     const entry=mountAuthenticationPage({ content,surface: 'platform',onLanguageChange: translate });
@@ -50,6 +51,7 @@ async function bootstrapProductionPlatformAdmin() {
     const apiClient = createApiClient({
       baseUrl: '/api/v1/platform/',fetchImpl: boundary.fetch,
       csrfTokenProvider: () => csrfToken,
+      onResponseError: boundary.onResponseError,
     });
     const sessionApi = createPlatformOperatorSessionApi({ apiClient });
     const session = await sessionApi.loadSession();
@@ -77,9 +79,10 @@ async function bootstrapProductionPlatformAdmin() {
     operationPresentation=createPlatformOperationPresentation();
     globalThis.addEventListener('pagehide',()=>operationPresentation.clear(),{ once: true });
     protectedClient = configuration?.mode === 'application_passkey' ? createPlatformPasskeyOperationsClient({
-      fetchImpl: boundary.fetch,onSessionRefreshRequired: boundary.expire,
+      fetchImpl: boundary.fetch,onSessionRefreshRequired: boundary.expire,onResponseError: boundary.onResponseError,
       csrfTokenProvider: () => csrfToken, onPrompt: () => announce(t('platformAdmin.passkey.busy')), refreshSession,
-    }) : microsoftConfiguration ? createPlatformMicrosoftOperationsClient({ fetchImpl: boundary.fetch,onSessionRefreshRequired: boundary.expire,csrfTokenProvider: ()=>csrfToken,refreshSession,
+    }) : microsoftConfiguration ? createPlatformMicrosoftOperationsClient({ fetchImpl: boundary.fetch,onSessionRefreshRequired: boundary.expire,
+      onResponseError: boundary.onResponseError,csrfTokenProvider: ()=>csrfToken,refreshSession,
       describeOperation: operationPresentation.describe,
       confirmation: confirmPlatformMicrosoftOperation }) : null;
     keyManagement = configuration?.mode==='application_passkey' ? createPlatformPasskeyManagement({ apiClient, refreshSession }) : null;
