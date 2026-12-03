@@ -462,6 +462,37 @@ async function submit(content, formId) {
   await content.locator(`[data-tenant-settings-form="${formId}"] button[type="submit"]`).click();
 }
 
+async function expectBulkTransferToReflow(page, content) {
+  const controls = content.locator('[data-tenant-bulk-transfer] > .form-grid');
+  const file = controls.locator('input[type="file"]');
+  const originalViewport = page.viewportSize();
+  await expect(file).toBeVisible();
+  await file.setInputFiles({
+    name: `${'quarterly-tenant-catalogue-import-'.repeat(5)}2026.csv`,
+    mimeType: 'text/csv',
+    buffer: Buffer.from('id\r\n'),
+  });
+  try {
+    for (const width of [390, 768, 1366]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => controls.evaluate((grid) => {
+        const bounds = grid.getBoundingClientRect();
+        const root = document.documentElement;
+        const controlsFit = [...grid.querySelectorAll('select, input[type="file"]')].every((control) => {
+          const rect = control.getBoundingClientRect();
+          return rect.width > 0 && rect.left >= bounds.left - 0.5 && rect.right <= bounds.right + 0.5;
+        });
+        return { width: innerWidth, pageFits: root.scrollWidth <= root.clientWidth, controlsFit };
+      }), { message: `CSV transfer fits its container at ${width}px` }).toEqual({
+        width, pageFits: true, controlsFit: true,
+      });
+    }
+  } finally {
+    await page.setViewportSize(originalViewport);
+    await file.setInputFiles([]);
+  }
+}
+
 for (const language of ['de', 'en']) {
 
   for (const owner of [
@@ -628,6 +659,7 @@ for (const language of ['de', 'en']) {
     await roomEntry.locator(':scope > summary').focus();
     await page.keyboard.press('Enter');
     await expect(content.locator('#tenant-room-site-9')).toBeVisible();
+    await expectBulkTransferToReflow(page, content);
     await attachCustomerScreenEvidence(page, testInfo, { screen: '22', state: 'filtered-technical-room-details', roles: ['employee', 'tenant_admin'] });
     await content.locator('#tenant-sites-search').fill('Berlin');
     await content.locator('#tenant-site-name-0').fill('Updated Berlin');
@@ -642,6 +674,7 @@ for (const language of ['de', 'en']) {
     content = await openSection(page, 'cost-allocation', 'cost-allocation');
     await content.locator('#tenant-cost-centers-search').fill('Center 17');
     await content.locator('[data-cost-center-id="center-17"]').locator('..').locator(':scope > summary').click();
+    await expectBulkTransferToReflow(page, content);
     await attachCustomerScreenEvidence(page, testInfo, { screen: '24', state: 'filtered-cost-center-before-edit', roles: ['employee', 'tenant_admin'] });
     await content.locator('#tenant-cost-center-17-name').fill('Updated center');
     await content.locator('#tenant-cost-centers-search').fill('No match');

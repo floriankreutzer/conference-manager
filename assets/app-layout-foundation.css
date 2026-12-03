@@ -437,6 +437,15 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* Native CSV controls must not set the minimum width of the shared form. */
+[data-tenant-bulk-transfer] > .form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-tenant-bulk-transfer] > .form-grid > label > :is(select, input[type="file"]) {
+  max-inline-size: 100%;
+}
+
 /* Tenant administration */
 .policy-duration {
   display: grid;
