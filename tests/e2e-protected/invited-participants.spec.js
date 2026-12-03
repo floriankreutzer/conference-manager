@@ -126,7 +126,7 @@ async({ browser,browserName })=>{
       await page.locator('#primaryNavigation button[aria-haspopup="dialog"]').click();
       const profile=page.getByRole('dialog',{ name: 'Profil',exact: true });
       await expect(profile.locator('section[aria-labelledby^="customerAccount"]')).toHaveAttribute('aria-busy','false');
-      const logout=profile.getByRole('button',{ name: 'Logout',exact: true });
+      const logout=profile.getByRole('button',{ name: 'Abmelden',exact: true });
       await expect(logout).toBeEnabled();await logout.focus();await expect(logout).toBeFocused();
       logoutControl=await logout.elementHandle();
       await logoutControl.evaluate(element=>{

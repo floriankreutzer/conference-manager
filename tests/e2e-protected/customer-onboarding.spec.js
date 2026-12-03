@@ -125,7 +125,7 @@ test(`CO-302 CO-303 actual qualified roots: ${scenario}, ${scenario==='expired-h
     expect(namespaces.some(cookie=>cookie.domain===new URL(origins.platform).hostname
       && cookie.path==='/api/v1/platform' && cookie.sameSite==='Strict')).toBe(true);
     await page.getByRole('button',{ name: 'Profil',exact: true }).click();
-    await page.getByRole('dialog').getByRole('button',{ name: 'Logout',exact: true }).click();
+    await page.getByRole('dialog').getByRole('button',{ name: 'Abmelden',exact: true }).click();
     await expect(page.getByRole('button',{ name: 'Als Plattform-Operator testen',exact: true })).toBeVisible();
     // Keep all protocol/failure evidence; release only completed immutable assets
     // at this completed customer phase before loading another full document.
@@ -136,7 +136,7 @@ test(`CO-302 CO-303 actual qualified roots: ${scenario}, ${scenario==='expired-h
       await expect(page.locator('[data-tenant-admin-shell]')).toBeVisible();
       await verifySyntheticUsers();
       await page.locator('#primaryNavigation button[aria-haspopup="dialog"]').click();
-      await page.getByRole('dialog').getByRole('button',{ name: 'Logout',exact: true }).click();
+      await page.getByRole('dialog').getByRole('button',{ name: 'Abmelden',exact: true }).click();
       await expect(page.getByRole('button',{ name: 'Als Plattform-Operator testen',exact: true })).toBeVisible();
       edge.compactStaticEvidence();
     }

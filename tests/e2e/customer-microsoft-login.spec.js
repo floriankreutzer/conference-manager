@@ -133,7 +133,7 @@ for (const activation of ['pointer','keyboard']) test(`profile logout remains av
     await page.getByRole('button',{ name: 'Profil',exact: true }).click();await f.accountReadStarted;
     const profile=page.getByRole('dialog',{ name: 'Profil',exact: true });
     await expect(profile.locator('section[aria-labelledby^="customerAccount"]')).toHaveAttribute('aria-busy','true');
-    const logout=profile.getByRole('button',{ name: 'Logout',exact: true });await expect(logout).toBeEnabled();
+    const logout=profile.getByRole('button',{ name: 'Abmelden',exact: true });await expect(logout).toBeEnabled();
     const returned=page.waitForEvent('domcontentloaded');
     await Promise.all([returned,activation==='keyboard' ? logout.press('Enter') : logout.click()]);
     await expect(page.getByLabel('E-Mail-Adresse',{ exact: true })).toBeVisible();

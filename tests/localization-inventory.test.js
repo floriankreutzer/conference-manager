@@ -79,3 +79,11 @@ test('canonical migration preserves representative German and English baseline c
   assert.equal(de.get('tenantAdmin.microsoft365.permission.calendars'), 'Kalender: {state}');
   assert.equal(en.get('tenantAdmin.microsoft365.permission.calendars'), 'Calendars: {state}');
 });
+
+test('the customer profile sign-out label is localized without changing the English action', () => {
+  const source = readFileSync('src/core/i18n-base.js', 'utf8');
+  const de = parseMessageEntries(sectionBetween(source, '  de: {', '\n  },\n  en: {}'));
+  const en = parseMessageEntries(sectionBetween(source, 'const EN = {', '\n};\nObject.assign(MESSAGES.en, EN);'));
+  assert.equal(de.get('profile.logout'), 'Abmelden');
+  assert.equal(en.get('profile.logout'), 'Logout');
+});

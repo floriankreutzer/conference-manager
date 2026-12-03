@@ -4880,7 +4880,7 @@ test('profile logout 403 closes the dialog and clears global authority', async (
 
   await page.locator('#primaryNavigation button[aria-haspopup="dialog"]').click();
   const profileDialog = page.getByRole('dialog', { name: 'Profil' });
-  await profileDialog.getByRole('button', { name: 'Logout' }).click();
+  await profileDialog.getByRole('button', { name: 'Abmelden', exact: true }).click();
 
   const authorityStatus = page.locator('[data-authority-invalid="true"]');
   await expect(authorityStatus).toHaveText('Sie sind für diese Aktion nicht berechtigt.');
@@ -5030,7 +5030,7 @@ for (const detach of ['authority invalidation', 'inactivity lock']) {
         });
       });
       await page.locator('#primaryNavigation button[aria-haspopup="dialog"]').click();
-      await page.getByRole('dialog', { name: 'Profil' }).getByRole('button', { name: 'Logout' }).click();
+      await page.getByRole('dialog', { name: 'Profil' }).getByRole('button', { name: 'Abmelden', exact: true }).click();
       await expect(authorityStatus).toHaveText('Sie sind für diese Aktion nicht berechtigt.');
       await expect(authorityStatus).toBeFocused();
       previousAuthorityStatus = await authorityStatus.elementHandle();
@@ -7212,6 +7212,7 @@ for (const language of ['de', 'en']) {
     await expect(profile.locator('select')).toHaveCount(1);
     for (const width of [390, 768, 1366]) {
       await page.setViewportSize({ width, height: 900 });
+      await expect(profile.getByRole('button', { name: language === 'de' ? 'Abmelden' : 'Logout', exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await attachCustomerScreenEvidence(page, testInfo, { screen: '10', state: 'read-only-profile', roles: ['employee', 'conference_manager'],
         name: `profile-${language}-${width}`, surface: profile });
