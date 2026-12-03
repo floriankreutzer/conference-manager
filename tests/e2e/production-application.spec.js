@@ -2556,6 +2556,117 @@ test('EMP-08: first post-submit list failure retains completion and restores foc
   expect(fixture.writes).toHaveLength(1);
 });
 
+for (const [locale, refreshLabel, calendarLabel] of [
+  ['de', 'Aktualisieren', 'Kalender'], ['en', 'Refresh', 'Calendar'],
+]) {
+  for (const display of ['empty', 'list', 'calendar']) {
+    test(`CO-310: ${locale} ${display} refresh retains keyboard focus after replacement`, async ({ page }) => {
+      await page.addInitScript((language) => {
+        window.localStorage.setItem('conference_language_v1', language);
+      }, locale);
+      const fixture = await installProductionApplicationFixture(page, {
+        roles: ['employee', 'tenant_admin'],
+      });
+      if (display !== 'empty') fixture.replaceRequests([confirmedRequestFixture()]);
+      await page.setViewportSize({ width: locale === 'de' ? 390 : 1366, height: 900 });
+      await page.goto(`${ORIGIN}/`);
+      await page.locator('[data-view="requests"]').press('Enter');
+      const refresh = page.getByRole('button', { name: refreshLabel, exact: true });
+      await expect(refresh).toBeVisible();
+      if (display === 'calendar') {
+        await page.getByRole('button', { name: calendarLabel, exact: true }).press('Enter');
+      }
+      const oldControl = await refresh.elementHandle();
+      const release = fixture.holdNextRequestRead();
+      const reads = fixture.requestListReads.length;
+      await refresh.press('Enter');
+      await expect.poll(() => fixture.requestListReads.length).toBe(reads + 1);
+      await expect(refresh).toBeFocused();
+      release();
+      await expect.poll(() => oldControl.evaluate(control => control.isConnected)).toBe(false);
+      await expect(refresh).toBeFocused();
+      if (display === 'calendar') {
+        await expect(page.getByRole('button', { name: calendarLabel, exact: true }))
+          .toHaveAttribute('aria-pressed', 'true');
+      }
+      expect(fixture.writes).toHaveLength(0);
+    });
+  }
+}
+
+test('CO-310: delayed refresh does not take focus from another control', async ({ page }) => {
+  const fixture = await installProductionApplicationFixture(page);
+  fixture.replaceRequests([confirmedRequestFixture()]);
+  await page.goto(`${ORIGIN}/`);
+  await page.locator('[data-view="requests"]').press('Enter');
+  const refresh = page.getByRole('button', { name: 'Aktualisieren', exact: true });
+  await expect(refresh).toBeVisible();
+  const oldControl = await refresh.elementHandle();
+  const release = fixture.holdNextRequestRead();
+  const reads = fixture.requestListReads.length;
+  await refresh.press('Enter');
+  await expect.poll(() => fixture.requestListReads.length).toBe(reads + 1);
+  const navigation = page.locator('[data-view="welcome"]');
+  await navigation.focus();
+  release();
+  await expect.poll(() => oldControl.evaluate(control => control.isConnected)).toBe(false);
+  await expect(navigation).toBeFocused();
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test('CO-310: failed refresh keeps the existing focused control and projection', async ({ page }) => {
+  const fixture = await installProductionApplicationFixture(page);
+  fixture.replaceRequests([confirmedRequestFixture()]);
+  await page.goto(`${ORIGIN}/`);
+  await page.locator('[data-view="requests"]').press('Enter');
+  const refresh = page.getByRole('button', { name: 'Aktualisieren', exact: true });
+  await expect(refresh).toBeVisible();
+  fixture.failNextRequestRead(503);
+  await refresh.press('Enter');
+  await expect(page.locator('#toast')).toContainText('Die Produktionsdaten konnten nicht sicher geladen werden.');
+  await expect(refresh).toBeFocused();
+  await expect(page.locator(`[data-production-request-id="${REQUEST_ID}"]`)).toBeVisible();
+  expect(fixture.writes).toHaveLength(0);
+});
+
+test('CO-310: a refresh settling after navigation cannot restore focus to the old view', async ({ page }) => {
+  const fixture = await installProductionApplicationFixture(page);
+  fixture.replaceRequests([confirmedRequestFixture()]);
+  await page.goto(`${ORIGIN}/`);
+  await page.locator('[data-view="requests"]').press('Enter');
+  const refresh = page.getByRole('button', { name: 'Aktualisieren', exact: true });
+  await expect(refresh).toBeVisible();
+  const release = fixture.holdNextRequestRead();
+  const reads = fixture.requestListReads.length;
+  await refresh.press('Enter');
+  await expect.poll(() => fixture.requestListReads.length).toBe(reads + 1);
+  await page.locator('[data-view="welcome"]').press('Enter');
+  await expect(page.locator('#viewTitle')).toBeFocused();
+  const response = page.waitForResponse(value => new URL(value.url()).pathname === '/api/v1/application/requests');
+  release();
+  await response;
+  await expect(page.locator('#welcomeHeading')).toBeVisible();
+  await expect(page.locator('#viewTitle')).toBeFocused();
+  await expect(refresh).toHaveCount(0);
+  expect(fixture.writes).toHaveLength(0);
+});
+
+for (const status of [401, 403]) {
+  test(`CO-310: refresh ${status} keeps authority-error focus instead of restoring the control`, async ({ page }) => {
+    const fixture = await installProductionApplicationFixture(page);
+    fixture.replaceRequests([confirmedRequestFixture()]);
+    await page.goto(`${ORIGIN}/`);
+    await page.locator('[data-view="requests"]').press('Enter');
+    const refresh = page.getByRole('button', { name: 'Aktualisieren', exact: true });
+    await expect(refresh).toBeVisible();
+    fixture.failNextRequestRead(status);
+    await refresh.press('Enter');
+    await expect(page.locator('[data-authority-invalid="true"]')).toBeFocused();
+    await expect(refresh).toHaveCount(0);
+    expect(fixture.writes).toHaveLength(0);
+  });
+}
+
 test('EMP-08: completion dismissal during refresh restores focus after the new projection commits', async ({ page }) => {
   const fixture = await installProductionApplicationFixture(page);
   await page.goto(`${ORIGIN}/`);
@@ -4474,18 +4585,24 @@ test('Employee request refresh keeps the newest response when an older response 
     new URL(value.url()).pathname === '/api/v1/application/requests'
     && value.request().method() === 'GET'
   ));
-  await page.getByRole('button', { name: 'Aktualisieren' }).evaluate((control) => {
+  const refresh = page.getByRole('button', { name: 'Aktualisieren' });
+  await refresh.focus();
+  await refresh.evaluate((control) => {
     control.click();
     control.click();
   });
 
   await expect(page.getByText('Status: Änderung angefordert')).toBeVisible();
   await expect(page.getByText('Newest response')).toBeVisible();
+  await expect(refresh).toBeFocused();
+  const navigation = page.locator('[data-view="welcome"]');
+  await navigation.focus();
   releaseOlderRead();
   await olderResponse;
   await expect(page.getByText('Status: Änderung angefordert')).toBeVisible();
   await expect(page.getByText('Newest response')).toBeVisible();
   await expect(page.getByText('Status: Zur Prüfung')).toHaveCount(0);
+  await expect(navigation).toBeFocused();
 });
 
 test('EMP-10 Employee keeps the last committed projection interactive after a harmless refresh outage', async ({ page }) => {
