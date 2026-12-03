@@ -14,10 +14,14 @@ function pin(workflow, key) {
 }
 
 test('live DAST checks its exact deployed pair while manual Hosted acceptance binds the reviewed candidate', () => {
-  assert.equal(pin(dast, 'EXPECTED_FRONTEND_REF'), '9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87');
+  assert.equal(pin(dast, 'EXPECTED_FRONTEND_REF'), '513bb387982919a6afa051ee50410d8370dee01f');
   assert.equal(pin(hosted, 'EXPECTED_FRONTEND_REF'), '5d5102b4f9842ec704ff26441ebe96719324ddb0');
-  assert.equal(pin(dast, 'EXPECTED_RUNTIME_REF'), '1378c1ae4891fb6a0e9507eb8489a6a82126007a');
+  assert.equal(pin(dast, 'EXPECTED_RUNTIME_REF'), 'e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e');
   assert.equal(pin(hosted, 'EXPECTED_RUNTIME_REF'), '566402fd098c298ff09ec3230ddd0b55d4ea91f6');
+  for (const historicalRef of ['9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87',
+    '1378c1ae4891fb6a0e9507eb8489a6a82126007a']) {
+    assert.ok(!dast.includes(historicalRef));
+  }
   const identityStep = dast.indexOf('- name: Verify live candidate identity before DAST');
   const scanStep = dast.indexOf('- name: Run uncapped ZAP passive baseline');
   assert.ok(identityStep > 0 && scanStep > identityStep);
