@@ -73,7 +73,7 @@ const MESSAGES = {
     "profile.language": "Sprache",
     "profile.languageNote": "Weitere Sprachen können später ergänzt werden.",
     "profile.help": "Hilfe & Kontakt",
-    "profile.logout": "Logout",
+    "profile.logout": "Abmelden",
     "request.step.schedule": "Termin",
     "request.step.room": "Raum",
     "request.step.services": "Services",
