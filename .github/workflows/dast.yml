@@ -38,7 +38,7 @@ permissions:
 
 env:
   EXPECTED_FRONTEND_REF: 102ef9d57cd3fff20ac2805ba71982373740aefe
-  EXPECTED_RUNTIME_REF: 326a8b6c5108a4c3aa790a735a9a1701017ca2ab
+  EXPECTED_RUNTIME_REF: d190e9b8e2f6f592347b99cf637518b235420a53
 
 concurrency:
   group: zap-baseline-${{ github.event_name }}-${{ github.ref }}
@@ -74,7 +74,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
