@@ -1510,6 +1510,7 @@
 .platform-admin-tenant-section[data-platform-admin-section="metering"] .platform-admin-tenant-content .platform-admin-record {
   display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   justify-content: stretch;
   gap: var(--space-3);
