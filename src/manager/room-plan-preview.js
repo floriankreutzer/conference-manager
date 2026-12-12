@@ -63,10 +63,11 @@ export function roomPlanPreview({ openRequest }) {
       if (moveFocus) heading.focus();
     };
     control.addEventListener('focus', () => show());
-    control.addEventListener('pointerenter', (event) => {
-      // Touch browsers can synthesize mouse entry without a hover-capable input.
-      // Revealing content above the pressed booking would move its activation target.
-      if (event.pointerType === 'mouse' && matchMedia('(any-hover: hover)').matches) show();
+    control.addEventListener('pointermove', (event) => {
+      // Dismissal can expose another booking under a stationary pointer.
+      // Never move a pressed booking before its click transfers focus.
+      if (event.pointerType !== 'mouse' || event.buttons !== 0 || selected?.control === control) return;
+      if (matchMedia('(any-hover: hover)').matches) show();
     });
     // Opening the preview on native mousedown focus shifts the pressed booking
     // before mouseup (including WebKit's touch compatibility events). The click
