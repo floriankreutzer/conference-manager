@@ -179,6 +179,42 @@ test('manager worklist remains operable at actual Chromium browser zoom 200%', a
   }
 });
 
+async function checkRoomPlanZoom(page, testInfo, { language, date, title, id }) {
+  await page.getByRole('tab', { name: language === 'de' ? 'Raumplanung' : 'Room planning', exact: true }).click();
+  const day = page.locator('#productionRoomPlanDate');
+  await day.fill(date);
+  await day.dispatchEvent('change');
+  await page.getByRole('radio', { name: language === 'de' ? 'Zeitplan' : 'Timeline', exact: true }).check();
+  const booking = page.locator('.manager-timeline-chart').getByRole('button').filter({ hasText: title });
+  const preview = page.locator('#managerRoomPlanPreview');
+  const heading = preview.getByRole('heading');
+  await booking.focus();
+  await page.keyboard.press('Enter');
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveText(title);
+  await centerInZoomViewport(heading);
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  const layout = await heading.evaluate(node => ({
+    viewportWidth: innerWidth, documentWidth: document.documentElement.scrollWidth,
+    titleWidth: node.clientWidth, titleScrollWidth: node.scrollWidth,
+  }));
+  expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth + 1);
+  expect(layout.titleScrollWidth).toBeLessThanOrEqual(layout.titleWidth + 1);
+  await captureZoomViewport(page, testInfo, `room-plan-preview-${language}-200-percent.png`);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(preview).toBeHidden();
+  await expect(booking).toBeFocused();
+  await expect(booking).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('Enter');
+  await expect(heading).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(preview.getByRole('button', { name: language === 'de' ? 'Anfrage öffnen' : 'Open request', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator(`[data-production-request-id="${id}"]`)).toBeFocused();
+  return layout;
+}
+
 test('CO-305: Employee and Manager request cards retain full DE/EN content at actual browser zoom 200%', async ({ browser }, testInfo) => {
   test.skip(!process.env.CM_ACTUAL_BROWSER_ZOOM || testInfo.project.name !== 'chromium-shared-demo',
     'Run in the dedicated headed Chromium zoom CI step');
@@ -207,7 +243,8 @@ test('CO-305: Employee and Manager request cards retain full DE/EN content at ac
     const title = 'A'.repeat(160);
     await page.locator('[data-view="employee"]').click();
     await page.locator('#productionTitle').fill(title);
-    await page.locator('#productionDate').fill(businessDate());
+    const date = businessDate();
+    await page.locator('#productionDate').fill(date);
     await page.locator('#productionStart').fill('09:00');
     await page.locator('#productionEnd').fill('10:00');
     await page.locator('#productionInternal').fill('2');
@@ -237,6 +274,7 @@ test('CO-305: Employee and Manager request cards retain full DE/EN content at ac
     expect(zoom).toBe(2);
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThan(900);
     const evidence = [];
+    const roomPlanEvidence = [];
     for (const language of ['de', 'en']) {
       if (language === 'en') {
         await page.locator('#primaryNavigation button[aria-haspopup="dialog"]').click();
@@ -303,7 +341,17 @@ test('CO-305: Employee and Manager request cards retain full DE/EN content at ac
         evidence.push({ language, view, actualTabZoom: zoom, ...layout, keyboardDetails: true,
           submissionNotice, primaryAction: { name: actionLabel, ...actionBounds } });
       }
+      await test.step(`CO-311: close, refocus and reopen the same booking at 200% in ${language}`, async () => {
+        expect(await setBrowserZoom(worker, page, 2)).toBe(2);
+        const layout = await checkRoomPlanZoom(page, testInfo, { language, date, title, id: created.id });
+        roomPlanEvidence.push({ language, actualTabZoom: zoom, ...layout, focusRestored: true, correctRequest: true });
+        console.log('CO-311 room plan', language, zoom, layout);
+      });
     }
+    await writeFile(testInfo.outputPath('room-plan-zoom-evidence.json'), JSON.stringify({
+      composition: 'Contoso Conference Manager, own 60-minute request, 1366 x 900 Chromium',
+      titleLength: title.length, evidence: roomPlanEvidence,
+    }, null, 2));
     await writeFile(testInfo.outputPath('request-cards-zoom-evidence.json'), JSON.stringify({
       composition: 'server-backed shared Demo with a real own request',
       titleLength: title.length, allergyOutsideDisclosure: true, evidence,

@@ -165,6 +165,10 @@ main,
   transform: translateX(-100%);
 }
 
+:where(#managerRoomPlanPreviewTitle) {
+  overflow-wrap: anywhere;
+}
+
 .room-plan-room-capacity {
   display: block;
   font-family: var(--font-family-sans);
