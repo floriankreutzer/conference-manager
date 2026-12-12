@@ -37,8 +37,8 @@ permissions:
   contents: read
 
 env:
-  EXPECTED_FRONTEND_REF: 102ef9d57cd3fff20ac2805ba71982373740aefe
-  EXPECTED_RUNTIME_REF: d190e9b8e2f6f592347b99cf637518b235420a53
+  EXPECTED_FRONTEND_REF: 78886582e79896d23519ddcb7c2a0d9b1cbea859
+  EXPECTED_RUNTIME_REF: b302f5291b203410c78edfc91b71be3446382f73
 
 concurrency:
   group: zap-baseline-${{ github.event_name }}-${{ github.ref }}
