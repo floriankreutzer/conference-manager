@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ApiSecurityError, createApiClient } from '../src/core/api-client.js';
+import { ApiSecurityError, createApiClient, platformFailureReference } from '../src/core/api-client.js';
 
 function jsonResponse(body = {}, { status = 200, contentType = 'application/json', headers = {} } = {}) {
   return new Response(JSON.stringify(body), {
@@ -326,4 +326,27 @@ test('unsupported HTTP methods are rejected before network access', async () => 
     (error) => assertSecurityCode(error, 'METHOD_NOT_ALLOWED'),
   );
   assert.equal(called, false);
+});
+
+test('CO-84 accepts only exact platform failure pairs with a non-serialized server UUIDv4', async () => {
+  const requestId = '123e4567-e89b-42d3-a456-426614174000';
+  const unavailable = { code: 'PLATFORM_RECOVERY_EXECUTION_UNAVAILABLE', requestId };
+  const internal = { code: 'PLATFORM_INTERNAL_ERROR', requestId };
+  for (const [status, payload, expected = null] of [
+    [503, { error: unavailable }, requestId], [500, { error: internal }, requestId],
+    [500, { error: unavailable }], [503, { error: internal }], [401, { error: internal }],
+    [500, { error: internal, extra: true }], [500, { error: { ...internal, detail: 'private' } }],
+    [500, { error: { ...internal, requestId: requestId.replace('42d3', '72d3') } }],
+    [500, { error: { ...internal, requestId: [requestId] } }],
+    [500, { error: { ...internal, requestId: '<script>' } }],
+  ]) {
+    const client = createApiClient({ origin: 'https://conference.example',
+      fetchImpl: async () => jsonResponse(payload, { status }) });
+    await assert.rejects(client.request('requests'), error => {
+      assert.equal(platformFailureReference(error), expected);
+      assert.equal(platformFailureReference({ ...error, requestId }), null);
+      assert.equal(JSON.stringify(error).includes(requestId), false);
+      return error instanceof ApiSecurityError;
+    });
+  }
 });

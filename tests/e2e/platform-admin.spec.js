@@ -2052,3 +2052,36 @@ for (const locale of ['de','en']) test(`Runtime service identity separates lates
   for (const width of [320,1280]) { await page.setViewportSize({ width,height:900 });
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true); }
 });
+
+test('CO-84 recovery shows a safe reference once and never retries a failed execution', async ({ page }) => {
+  let attempts = 0;
+  const requestId = '55555555-5555-4444-8555-555555555555';
+  await openExplicitRecoveryFixture(page, 'de', () => { throw new Error('UNEXPECTED_TARGET_READ'); });
+  const path = `**/tenants/${ACTIVE_TENANT_ID}/recovery/tenant-session-revocation`;
+  await page.route(`${path}/previews`, route => route.fulfill({ json: {
+    schemaVersion: 1, action: 'tenant.recovery.tenant_sessions', recoveryContextId: RECOVERY_USER,
+    expiresAt: new Date(Date.now() + 300000).toISOString(), targetId: ACTIVE_TENANT_ID,
+    state: { tenantId: ACTIVE_TENANT_ID }, impactCodes: ['sessions.revoked'],
+  } }));
+  await page.route(`${path}/executions`, route => {
+    attempts++;
+    return route.fulfill({ status: 503, json: { error: { code: 'PLATFORM_RECOVERY_EXECUTION_UNAVAILABLE', requestId } } });
+  });
+  await page.locator('[data-platform-admin-recovery-preview="tenant-session-revocation"]').click();
+  await page.locator('[data-platform-admin-recovery-execute="tenant-session-revocation"]').click();
+  await page.locator('#platformAdminResourceReason').fill('Isolated recovery test');
+  await page.locator('#platformAdminResourceConfirmation').fill('Dune Collective');
+  await page.getByRole('dialog').locator('button.danger').click();
+  const alert = page.locator('.platform-admin-error[role="alert"]');
+  await expect(alert).toContainText('Korrelationskennung');
+  await expect(alert.locator('code')).toHaveText(requestId);
+  await expect(alert).not.toContainText('PLATFORM_');
+  await page.evaluate(async () => { const { setLanguage } = await import('/src/core/i18n.js'); setLanguage('en'); });
+  await expect(alert).toContainText('Correlation identifier');
+  expect(await alert.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await page.locator('[data-platform-admin-fleet-view="directory"]').click();
+  await expect(page.getByText(requestId)).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByText(requestId)).toHaveCount(0);
+  expect(attempts).toBe(1);
+});
