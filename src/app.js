@@ -90,7 +90,7 @@ export async function bootstrapCustomerApplication({
       costAllocation: createTenantCostAllocationSettingsApi({ apiClient: authentication.apiClient }),
     })
     : Object.freeze({});
-  const tenantPresentationAdapter = context.isAuthenticated() && authentication
+  const tenantPresentationAdapter = context.isAuthenticated() && !context.isAwaitingActivation() && authentication
     ? createTenantPresentationApi({ apiClient: authentication.apiClient })
     : null;
   const tenantPresentation = createTenantPresentationRuntime({

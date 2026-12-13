@@ -147,7 +147,7 @@ export function createAppShell({
 
   function serverViewAllowed(nextView) {
     if (nextView === 'welcome') return true;
-    if (!context.isAuthenticated()) return false;
+    if (!context.isAuthenticated() || context.isAwaitingActivation?.()) return false;
     if ((nextView === 'employee' || nextView === 'requests') && employee) return true;
     if (nextView === 'manager' && context.isManager() && manager) return true;
     if (nextView === 'tenantAdmin' && context.canManageTenantUsers() && tenantAdmin) return true;
@@ -225,7 +225,7 @@ export function createAppShell({
     clear(navigationRoot);
     const list = el('ul', { className: 'nav-list' });
 
-    if (context.isAuthenticated()) {
+    if (context.isAuthenticated() && !context.isAwaitingActivation?.()) {
       list.append(navButton('nav.welcome', 'welcome'));
       if (employee) {
         list.append(
@@ -243,6 +243,27 @@ export function createAppShell({
     navigationRoot.appendChild(list);
     navigationRoot.setAttribute('aria-label', t('a11y.mainNav'));
     document.getElementById('sidebarFooter').textContent = context.isDemoRuntime() ? t('app.demoShared') : '';
+  }
+
+  async function signOut(logout) {
+    if (sessionLocked() || logout.disabled) return;
+    logout.disabled = true;
+    closeDetachedPrintWindows();
+    try {
+      if (!authentication) throw new Error('AUTHENTICATION_RUNTIME_UNAVAILABLE');
+      await authentication.signOut();
+    } catch (error) {
+      if (invalidateAuthorityProjection(error)) return;
+      logout.disabled = false;
+      showToast(t('auth.production.logoutFailed'));
+    }
+  }
+
+  function renderAwaitingActivation() {
+    setPageHeading(t('auth.production.awaitingTitle'), t('auth.production.awaitingText'));
+    const logout = button(t('profile.logout'), { className: 'primary' });
+    logout.addEventListener('click', () => signOut(logout));
+    appRoot.appendChild(el('div', { className: 'button-row' }, [logout]));
   }
 
   function renderProductionAuthentication() {
@@ -467,18 +488,7 @@ export function createAppShell({
         ) openHelp();
       });
     });
-    logout?.addEventListener('click', async () => {
-      logout.disabled = true;
-      closeDetachedPrintWindows();
-      try {
-        if (!authentication) throw new Error('AUTHENTICATION_RUNTIME_UNAVAILABLE');
-        await authentication.signOut();
-      } catch (error) {
-        if (invalidateAuthorityProjection(error)) return;
-        logout.disabled = false;
-        showToast(t('auth.production.logoutFailed'));
-      }
-    });
+    logout?.addEventListener('click', () => signOut(logout));
     languageSelect.addEventListener('change', () => {
       const nextLanguage = languageSelect.value;
       const changeLanguage = () => { setLanguage(nextLanguage); dialog.close(); };
@@ -557,6 +567,10 @@ export function createAppShell({
     if (pendingAuthentication) {
       pendingAuthentication.update?.();setPageHeading(t('customerAuth.pageTitle'),t('customerAuth.pageText'));
       appRoot.append(pendingAuthentication.element);return;
+    }
+    if (context.isAwaitingActivation?.()) {
+      renderAwaitingActivation();
+      return;
     }
     if (view === 'welcome') {
       void renderWelcome(revision);

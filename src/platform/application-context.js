@@ -77,6 +77,13 @@ async function loadBoundedProjection(load, timeoutMs) {
   }
 }
 
+function readyWithoutSetup(runtimeMode, session) {
+  return runtimeMode === RUNTIME_MODE.PRODUCTION && session?.tenant?.status === PRODUCTION_TENANT_STATUS.READY
+    && !(session.roles?.includes(PRODUCTION_TENANT_ROLE.TENANT_ADMIN)
+      && session.permissions?.includes(PRODUCTION_PERMISSION.TENANT_INTEGRATIONS_MANAGE)
+      && session.permissions?.includes(PRODUCTION_PERMISSION.TENANT_USERS_MANAGE));
+}
+
 export function createApplicationContextFromState({
   runtimeMode = runtimeModeFromDocument(document),
   productionSession = null,
@@ -96,13 +103,15 @@ export function createApplicationContextFromState({
   let trustedSession = authenticationStatus === PRODUCTION_AUTH_STATUS.AUTHENTICATED
     ? productionSession
     : null;
+  // The validated session still owns logout and inactivity locking. It has no application authority.
+  const restricted = readyWithoutSetup(runtimeMode, trustedSession);
   let recoverableDemoSession = isDemo
     && authenticationRuntime?.status?.() === PRODUCTION_AUTH_STATUS.AUTHENTICATED
     ? (trustedSession || demoControlSession)
     : null;
   const roles = new Set(Array.isArray(trustedSession?.roles) ? trustedSession.roles : []);
   const permissions = new Set(Array.isArray(trustedSession?.permissions) ? trustedSession.permissions : []);
-  const serverPersistence = trustedSession && authenticationRuntime?.apiClient?.request
+  const serverPersistence = trustedSession && !restricted && authenticationRuntime?.apiClient?.request
     ? createProductionPersistence({ apiClient: authenticationRuntime.apiClient })
     : null;
   let profile = normalizedProfile(serverProfile);
@@ -117,7 +126,7 @@ export function createApplicationContextFromState({
   let tenants = immutableArray(demoTenants, EMPTY_REQUESTS);
 
   function hasCapability(role, permission) {
-    return Boolean(trustedSession) && roles.has(role) && permissions.has(permission);
+    return Boolean(trustedSession) && !restricted && roles.has(role) && permissions.has(permission);
   }
 
   function hasConferenceManagerPermission(permission) {
@@ -190,6 +199,9 @@ export function createApplicationContextFromState({
     },
     isAuthenticated() {
       return Boolean(trustedSession);
+    },
+    isAwaitingActivation() {
+      return Boolean(trustedSession) && restricted;
     },
     canSwitchRole() {
       return canSwitchDemoContext();
@@ -337,10 +349,8 @@ export async function createApplicationContext({
     session = null;
   } else if (status === PRODUCTION_AUTH_STATUS.AUTHENTICATED
     && (session?.tenant?.status === PRODUCTION_TENANT_STATUS.ONBOARDING
-      || runtimeMode === RUNTIME_MODE.PRODUCTION && session?.tenant?.status === PRODUCTION_TENANT_STATUS.READY
-        && session?.roles?.includes(PRODUCTION_TENANT_ROLE.TENANT_ADMIN)
-        && session?.permissions?.includes(PRODUCTION_PERMISSION.TENANT_INTEGRATIONS_MANAGE))) {
-    // Administrative setup remains authenticated without active-only Request projections.
+      || runtimeMode === RUNTIME_MODE.PRODUCTION && session?.tenant?.status === PRODUCTION_TENANT_STATUS.READY)) {
+    // All ready sessions skip active-only reads. Only authorized administrators can enter setup.
     // This creates no business data, role or active-Tenant authority.
   } else if (status === PRODUCTION_AUTH_STATUS.AUTHENTICATED) {
     const persistence = createProductionPersistence({ apiClient: authentication.runtime.apiClient });
