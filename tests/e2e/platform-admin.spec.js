@@ -2079,6 +2079,10 @@ test('CO-84 recovery shows a safe reference once and never retries a failed exec
   await page.evaluate(async () => { const { setLanguage } = await import('/src/core/i18n.js'); setLanguage('en'); });
   await expect(alert).toContainText('Correlation identifier');
   expect(await alert.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await page.locator('[data-platform-admin-section-tab="overview"]').click();
+  await page.locator('[data-platform-admin-section-tab="recovery"]').click();
+  await expect(page.locator('[data-platform-admin-section="recovery"] article')).toHaveCount(8);
+  await expect(page.getByText(requestId)).toHaveCount(0);
   await page.locator('[data-platform-admin-fleet-view="directory"]').click();
   await expect(page.getByText(requestId)).toHaveCount(0);
   await page.goBack();

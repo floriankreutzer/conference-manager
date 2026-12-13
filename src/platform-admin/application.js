@@ -353,6 +353,7 @@ export function createPlatformAdminApplication({
 
   function navigate(hash, { replace = false } = {}) {
     navigationGeneration += 1;
+    if (actionError?.reference) actionError = false;
     clearRouteAnnouncements();
     if (windowRef.location.hash !== hash) {
       windowRef.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
