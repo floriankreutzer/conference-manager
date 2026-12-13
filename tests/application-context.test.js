@@ -757,12 +757,25 @@ test('ready Production Tenant Admin retains administrative session without activ
   assert.equal(context.isAuthenticated(),false);assert.equal(context.isTenantAdmin(),false);
 });
 
-test('ready Production Conference Manager cannot inherit setup-session preservation or Demo switching',async()=>{
-  const manager=session({ roles: ['employee','conference_manager'],permissions: MANAGER_PERMISSIONS });
-  const ready=Object.freeze({ ...manager,tenant: Object.freeze({ ...manager.tenant,status: 'ready' }) });let reads=0;
-  const context=await createApplicationContext({ runtimeMode: 'production',authenticationBootstrap: async()=>({
-    status: PRODUCTION_AUTH_STATUS.AUTHENTICATED,session: ready,runtime: { apiClient: {
-      async request() { reads++;throw Object.assign(new Error('denied'),{ code: 'HTTP_403' }); } } } }) });
-  assert.ok(reads>0);assert.equal(context.isAuthenticated(),false);assert.equal(context.isManager(),false);
-  assert.equal(context.isTenantAdmin(),false);assert.equal(context.canSwitchRole(),false);
-});
+for (const identity of [
+  { roles: ['employee'],permissions: ['request:read','request:cancel'] },
+  { roles: ['employee','conference_manager'],permissions: MANAGER_PERMISSIONS },
+  { roles: ['employee','tenant_admin'],permissions: ['tenant:integrations:manage'] },
+]) {
+  test(`ready Production ${identity.roles.at(-1)} without setup can only sign out`,async()=>{
+    const active=session(identity);
+    const ready=Object.freeze({ ...active,tenant: Object.freeze({ ...active.tenant,status: 'ready' }) });
+    let reads=0;
+    const context=await createApplicationContext({ runtimeMode: 'production',authenticationBootstrap: async()=>({
+      status: PRODUCTION_AUTH_STATUS.AUTHENTICATED,session: ready,runtime: { apiClient: {
+        async request() { reads++;throw Object.assign(new Error('denied'),{ code: 'HTTP_403' }); } } } }) });
+    assert.equal(context.isAuthenticated(),true);assert.equal(context.isAwaitingActivation(),true);
+    assert.equal(context.serverPersistence(),null);assert.equal(context.isManager(),false);
+    assert.equal(context.isTenantAdmin(),false);assert.equal(context.canSwitchRole(),false);
+    assert.equal(context.canManageRoomBusiness(),false);assert.equal(context.canManageTenantCatalogue(),false);
+    await Promise.all([context.refreshRequests(),context.refreshNotifications(),context.reloadReferenceData()]);
+    assert.equal(reads,0);
+    context.invalidateAuthority(Object.assign(new Error('expired'),{ code: 'HTTP_401' }));
+    assert.equal(context.isAuthenticated(),false);assert.equal(context.isAwaitingActivation(),false);
+  });
+}

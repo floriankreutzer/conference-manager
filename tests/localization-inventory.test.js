@@ -22,9 +22,9 @@ function capabilityMessages(language) {
 test('canonical localization catalogs remain synchronized after parity consolidation', () => {
   const inventory = buildLocalizationInventory();
 
-  // CO-315 adds the retained-list status and singular User result after CO-317.
-  assert.equal(inventory.canonical.deKeys, 375);
-  assert.equal(inventory.canonical.enKeys, 375);
+  // CO-68 adds a heading and explanation for a ready session without setup rights.
+  assert.equal(inventory.canonical.deKeys, 377);
+  assert.equal(inventory.canonical.enKeys, 377);
   assert.deepEqual(inventory.canonical.missingInEnglish, []);
   assert.deepEqual(inventory.canonical.missingInGerman, []);
   assert.deepEqual(inventory.canonical.placeholderMismatches, []);
@@ -33,8 +33,8 @@ test('canonical localization catalogs remain synchronized after parity consolida
 
   const de = capabilityMessages('de');
   const en = capabilityMessages('en');
-  assert.equal(de.size, 137);
-  assert.equal(en.size, 137);
+  assert.equal(de.size, 139);
+  assert.equal(en.size, 139);
   assert.deepEqual([...de.keys()], [...en.keys()]);
   assert.equal(de.get('tenantAdmin.users.loadedOne'), '{count} Benutzer geladen.');
   assert.equal(en.get('tenantAdmin.users.loadedOne'), '{count} user loaded.');
@@ -60,6 +60,8 @@ test('canonical migration preserves representative German and English baseline c
   const de = capabilityMessages('de');
   const en = capabilityMessages('en');
 
+  assert.equal(de.get('auth.production.awaitingTitle'), 'Organisation noch nicht aktiviert');
+  assert.equal(en.get('auth.production.awaitingTitle'), 'Organisation awaiting activation');
   assert.equal(de.get('auth.production.signInAction'), 'Mit Microsoft anmelden');
   assert.equal(en.get('auth.production.signInAction'), 'Sign in with Microsoft');
   assert.equal(de.get('profile.role.tenantAdmin'), 'Tenant-Administration');

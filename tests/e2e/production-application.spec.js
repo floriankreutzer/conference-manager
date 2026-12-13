@@ -7821,3 +7821,41 @@ for (const language of ['de', 'en']) {
     expect(fixture.writes).toHaveLength(0);
   });
 }
+
+for (const roles of [['employee'], ['employee', 'conference_manager']]) {
+  test(`CO-68 ready ${roles.at(-1)} retains explicit logout without business calls or a login loop`, async ({ page }) => {
+    test.slow();
+    const session = sessionPayload(roles);
+    session.tenant.status = 'ready';
+    await installProductionApplicationFixture(page, { session });
+    const calls = [];
+    let signedOut = false;
+    await page.route('**/api/**', async route => {
+      const request = route.request();
+      calls.push([request.method(), new URL(request.url()).pathname]);
+      if (new URL(request.url()).pathname !== '/api/v1/session') return route.fallback();
+      if (request.method() === 'DELETE') {
+        expect(request.headers()['x-csrf-token']).toBe(CSRF_TOKEN);
+        signedOut = true;
+        return route.fulfill({ status: 204 });
+      }
+      if (signedOut) return route.fulfill({ status: 401, json: { error: { code: 'UNAUTHENTICATED', requestId: API_REQUEST_ID } } });
+      return route.fallback();
+    });
+    await page.goto(ORIGIN + '/');
+    await expect(page.getByRole('heading', { name: 'Organisation noch nicht aktiviert' })).toBeVisible();
+    await expect(page.getByText(/Sie sind angemeldet/)).toBeVisible();
+    await expect(page.locator('#primaryNavigation button, .authentication-entry')).toHaveCount(0);
+    expect(calls).toEqual([['GET', '/api/v1/session']]);
+    const logout = page.getByRole('button', { name: 'Abmelden', exact: true });
+    await logout.focus();
+    await expect(logout).toBeFocused();
+    const recheck = page.waitForResponse(response => response.url() === ORIGIN + '/api/v1/session'
+      && response.request().method() === 'GET' && response.status() === 401);
+    await logout.press('Enter');
+    await recheck;
+    await expect(page.locator('.authentication-entry button').first()).toBeVisible();
+    expect(calls.slice(1, 3)).toEqual([['DELETE', '/api/v1/session'], ['GET', '/api/v1/session']]);
+    expect(calls.filter(([method]) => method === 'DELETE')).toHaveLength(1);
+  });
+}
