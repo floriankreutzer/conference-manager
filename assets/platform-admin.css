@@ -296,6 +296,7 @@
   font-size: var(--font-size-sm);
 }
 
+.platform-admin-failure-reference,
 .platform-admin-blocker-details code {
   display: block;
   margin-block-start: var(--space-2);

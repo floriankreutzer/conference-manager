@@ -1,3 +1,4 @@
+import { platformFailureReference } from '../core/api-client.js';
 import { pavurelFunctionalIcon } from '../core/pavurel-functional-icon.js';
 import { microsoftSignInControl } from '../core/microsoft-sign-in-control.js';
 import {
@@ -352,6 +353,7 @@ export function createPlatformAdminApplication({
 
   function navigate(hash, { replace = false } = {}) {
     navigationGeneration += 1;
+    if (actionError?.reference) actionError = false;
     clearRouteAnnouncements();
     if (windowRef.location.hash !== hash) {
       windowRef.history[replace ? 'replaceState' : 'pushState'](null, '', hash);
@@ -1269,15 +1271,19 @@ export function createPlatformAdminApplication({
       confirm.disabled = true;
       cancel.disabled = true;
       message.textContent = t('platformAdmin.action.running');
+      const generation = navigationGeneration;
       try {
         await onConfirm(normalizedReason);
         dialog.close();
         actionError = false;
         announce(t('platformAdmin.action.complete'));
         showToast(t('platformAdmin.action.complete'));
-      } catch {
+      } catch (error) {
         dialog.close();
-        actionError = true;
+        if (stopped || generation !== navigationGeneration) return;
+        const reference = error?.code === 'PLATFORM_RECOVERY_EXECUTION_FAILED'
+          ? platformFailureReference(error.cause) : null;
+        actionError = reference ? { tenantId: tenant.id, reference } : true;
         render();
         announce(t('platformAdmin.action.failed'), { assertive: true });
       }
@@ -1445,6 +1451,11 @@ export function createPlatformAdminApplication({
       section.append(el('div', { className: 'platform-admin-error', attrs: { role: 'alert' } }, [
         el('strong', { text: t('platformAdmin.action.failedTitle') }),
         el('p', { text: t('platformAdmin.action.failed') }),
+        ...(route.section === 'recovery' && actionError.tenantId === tenant.id
+          ? [el('p', {}, [
+            el('span', { text: t('platformAdmin.diagnostics.correlationId') }),
+            el('code', { className: 'platform-admin-failure-reference', text: actionError.reference }),
+          ])] : []),
       ]));
     }
     section.append(el('div', {

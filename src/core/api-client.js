@@ -150,6 +150,13 @@ async function parseJsonResponse(response) {
   }
 }
 
+// Diagnostic only. Do not copy payloads, identifiers or authority onto serializable errors.
+const failureReferences = new WeakMap();
+
+export function platformFailureReference(error) {
+  return failureReferences.get(error) ?? null;
+}
+
 async function responseError(response) {
   const contentType = response.headers.get('content-type') || '';
   if (!JSON_CONTENT_TYPE.test(contentType)) {
@@ -183,7 +190,15 @@ async function responseError(response) {
     && payload.error.currentRevision > 0
     ? payload.error.currentRevision
     : null;
-  return new ApiSecurityError(`HTTP_${response.status}`, { serverCode, currentRevision });
+  const failure = new ApiSecurityError(`HTTP_${response.status}`, { serverCode, currentRevision });
+  if ((response.status === 503 && serverCode === 'PLATFORM_RECOVERY_EXECUTION_UNAVAILABLE'
+    || response.status === 500 && serverCode === 'PLATFORM_INTERNAL_ERROR')
+    && Object.keys(payload).length === 1 && errorKeys.join(',') === 'code,requestId'
+    && typeof payload.error.requestId === 'string' && payload.error.requestId.length === 36
+    && payload.error.requestId[14] === '4' && SERVER_REQUEST_ID.test(payload.error.requestId)) {
+    failureReferences.set(failure, payload.error.requestId);
+  }
+  return failure;
 }
 
 // Shared bounded JSON/error decoding for deliberate fixed-endpoint transports.
