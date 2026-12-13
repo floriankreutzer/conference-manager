@@ -14,11 +14,13 @@ function pin(workflow, key) {
 }
 
 test('live DAST checks its exact deployed pair while manual Hosted acceptance binds the reviewed candidate', () => {
-  assert.equal(pin(dast, 'EXPECTED_FRONTEND_REF'), '78886582e79896d23519ddcb7c2a0d9b1cbea859');
+  assert.equal(pin(dast, 'EXPECTED_FRONTEND_REF'), '55a447f7a72a30b0bdee7cc8e026acce54cd9bf5');
   assert.equal(pin(hosted, 'EXPECTED_FRONTEND_REF'), '5d5102b4f9842ec704ff26441ebe96719324ddb0');
-  assert.equal(pin(dast, 'EXPECTED_RUNTIME_REF'), 'b302f5291b203410c78edfc91b71be3446382f73');
+  assert.equal(pin(dast, 'EXPECTED_RUNTIME_REF'), '5e4f80cd7712c5010bc755d14b97f68ec27805ab');
   assert.equal(pin(hosted, 'EXPECTED_RUNTIME_REF'), '566402fd098c298ff09ec3230ddd0b55d4ea91f6');
-  for (const historicalRef of ['326a8b6c5108a4c3aa790a735a9a1701017ca2ab',
+  for (const historicalRef of ['b302f5291b203410c78edfc91b71be3446382f73',
+    '78886582e79896d23519ddcb7c2a0d9b1cbea859',
+    '326a8b6c5108a4c3aa790a735a9a1701017ca2ab',
     'd190e9b8e2f6f592347b99cf637518b235420a53', '102ef9d57cd3fff20ac2805ba71982373740aefe',
     '513bb387982919a6afa051ee50410d8370dee01f',
     'e8ecbcb8c09755caaf85dfe1ca01c02340d67b9e', '9479e2a0fef945f00cf43b3e6a4d9a95ca2c7d87',
