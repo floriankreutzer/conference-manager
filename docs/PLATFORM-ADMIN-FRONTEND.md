@@ -377,6 +377,12 @@ Global and customer runtime views share one presentation of the normalized API
 observation. Service relevance, environment, reported state, observation instant
 and its stated validity window precede collapsed version/schema/reference details.
 Stale and unknown observations explicitly avoid claiming a current outage.
+While a view is open, a fresh observation remains current through the exact
+reported age limit. The next millisecond ages its labels in place, including
+collapsed history. Returning to the tab checks elapsed wall and monotonic time.
+The browser never upgrades an old or unknown source, changes the reported
+timestamp, hides an explicit failure or mismatch, or polls to extend freshness.
+An unusable or future timestamp on a fresh result is shown as unknown.
 Reloading stored evidence does not imply new collection. The deployment environment
 is not a classification of customer data as real or synthetic; no such inference
 is made from a name or runtime mode. This presentation does not implement a missing
