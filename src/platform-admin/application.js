@@ -1,4 +1,5 @@
 import { platformFailureReference } from '../core/api-client.js';
+import { createRuntimeObservationTimers } from './runtime-observation.js';
 import { pavurelFunctionalIcon } from '../core/pavurel-functional-icon.js';
 import { microsoftSignInControl } from '../core/microsoft-sign-in-control.js';
 import {
@@ -181,6 +182,7 @@ export function createPlatformAdminApplication({
   const tenantResources = new Map();
   const projectionReadClocks = new Map();
   const projectionRefreshTimers = new Map();
+  const runtimeTimers = createRuntimeObservationTimers(windowRef);
   const providerFreshness = providerUsage ? createProviderUsageFreshness({
     setTimer: (callback, delay) => windowRef.setTimeout(callback, delay),
     clearTimer: (timer) => windowRef.clearTimeout(timer),
@@ -269,6 +271,7 @@ export function createPlatformAdminApplication({
 
   function revalidateProjectionClocks() {
     if (stopped) return;
+    runtimeTimers.check();
     providerFreshness?.check();
     const provider = fleetResources.get('providers');
     if (providerViewIsVisible() && provider?.status === 'ready'
@@ -1500,6 +1503,7 @@ export function createPlatformAdminApplication({
   }
 
   function render() {
+    runtimeTimers.clear();
     const invitationRoute=currentRoute();
     customerInvitationPresentation?.beginRender({ key: sessionState === 'authenticated' && !stopped
       ? `${invitationRoute.view}:${invitationRoute.tenantId ?? ''}:${invitationRoute.section ?? ''}` : null });
@@ -1557,6 +1561,9 @@ export function createPlatformAdminApplication({
       : currentFleetView() === 'directory'
         ? renderFleetDirectory()
         : renderSelectedFleetView());
+    if (!stopped && (route.view === 'tenant' ? route.section : currentFleetView()) === 'runtime-status') {
+      runtimeTimers.watch(nodes.app);
+    }
   }
 
   async function loadFleet({ cursor = null, append = false } = {}) {
@@ -1621,6 +1628,7 @@ export function createPlatformAdminApplication({
   }
 
   function stop() {
+    runtimeTimers.clear();
     navigationGeneration += 1;
     stopped = true;
     for (const dialog of dialogs) dialog.close();

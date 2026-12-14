@@ -1570,8 +1570,76 @@ for (const locale of ['de','en']) test(`Platform context groups retain customer 
   expect(state.requests.filter(({ method })=>method!=='GET')).toHaveLength(0);
 });
 
+for (const scope of ['fleet', 'tenant']) test(`CO-84 ${scope} runtime expires in place without collecting or losing focus`, async ({ page }) => {
+  const observed = new Date('2026-10-25T11:59:00.000Z');
+  await page.clock.install({ time: new Date(+observed - 60000) });
+  await page.clock.pauseAt(new Date(+observed + 280000));
+  await installDemoRoutes(page);
+  const runtime = JSON.parse(readFileSync(new URL('../support/platform-runtime-output-fixture.json', import.meta.url), 'utf8')).deployments[0];
+  const fleet = scope === 'fleet';
+  const path = fleet ? 'runtime/deployments?schemaVersion=2' : `tenants/${ACTIVE_TENANT_ID}/runtime`;
+  let reads = 0;
+  await page.route(`**/api/v1/platform/${path}`, route => {
+    reads += 1;
+    return route.fulfill({ json: fleet ? { schemaVersion: 1, deployments: [runtime] }
+      : { schemaVersion: 1, tenantId: ACTIVE_TENANT_ID, correlationState: 'mapped', runtime } });
+  });
+  await page.goto('/platform-admin-demo/');
+  if (fleet) {
+    await page.locator('[data-platform-admin-fleet-view="runtime-status"]').click();
+    await page.locator('[data-runtime-unassigned] > summary').press('Enter');
+    await page.locator('.platform-admin-runtime-history-entry > summary').press('Enter');
+  } else {
+    await page.locator(`[data-platform-admin-tenant="${ACTIVE_TENANT_ID}"]`).click();
+    await page.locator('[data-platform-admin-navigate="runtime-status"]').click();
+  }
+  const card = page.locator('[data-runtime-observation]');
+  const summary = card.locator('details > summary');
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await page.clock.fastForward(20000);
+  await expect(card).toHaveAttribute('data-runtime-observation', 'fresh');
+  await page.clock.fastForward(1);
+  await expect(card).toHaveAttribute('data-runtime-observation', 'stale');
+  await expect(card.locator('[data-state="stale"]')).toHaveCount(2);
+  await expect(card.locator('time')).toHaveAttribute('datetime', runtime.freshness.observedAt);
+  await expect(card.locator('details')).toHaveAttribute('open', '');
+  await expect(summary).toBeFocused();
+  if (fleet) await expect(page.locator('.platform-admin-runtime-history-entry > summary .platform-admin-status'))
+    .toHaveText(await card.locator('[data-state="stale"]').first().textContent());
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+  await expect(card).toHaveAttribute('data-runtime-observation', 'stale');
+  expect(reads).toBe(1);
+});
+
+test('CO-84 resumed runtime preserves failures and never promotes old or unknown evidence', async ({ page }) => {
+  const observed = new Date('2026-10-25T11:59:00.000Z');
+  await page.clock.install({ time: new Date(+observed - 60000) });
+  await page.clock.pauseAt(observed);
+  await installDemoRoutes(page);
+  const source = JSON.parse(readFileSync(new URL('../support/platform-runtime-output-fixture.json', import.meta.url), 'utf8')).deployments[0];
+  const deployments = ['not_ready', 'mismatch', 'unknown', 'stale', 'ready'].map((overallState, index) => ({
+    ...source, overallState, deployment: { ...source.deployment, reference: `test-${index}` },
+    freshness: { ...source.freshness, state: ['unknown', 'stale'].includes(overallState) ? overallState : 'fresh' },
+  }));
+  await page.route('**/api/v1/platform/runtime/deployments?schemaVersion=2', route => route.fulfill({ json: { schemaVersion: 1, deployments } }));
+  await page.goto('/platform-admin-demo/');
+  await page.locator('[data-platform-admin-fleet-view="runtime-status"]').click();
+  await expect(page.locator('[data-runtime-observation="fresh"]')).toHaveCount(3);
+  await page.clock.setSystemTime(new Date(+observed + 300001));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('[data-runtime-observation="stale"]')).toHaveCount(4);
+  await expect(page.locator('[data-state="not_ready"], [data-state="mismatch"]')).toHaveCount(2);
+  await expect(page.locator('[data-runtime-observation="unknown"]')).toHaveCount(1);
+  await page.clock.setSystemTime(observed);
+  await page.locator('[data-platform-admin-fleet-view="directory"]').click();
+  await page.locator('[data-platform-admin-fleet-view="runtime-status"]').click();
+  await expect(page.locator('[data-runtime-observation="fresh"]')).toHaveCount(0);
+});
+
 for (const locale of ['de','en']) for (const freshness of ['fresh','stale','unknown']) {
   test(`Runtime ${locale} prioritizes ${freshness} observation without inventing a current outage`,async({ page },testInfo)=>{
+    await page.clock.setFixedTime(new Date('2026-10-25T11:51:00.000Z'));
     await installDemoRoutes(page);
     const fixture=JSON.parse(readFileSync(new URL('../support/platform-runtime-output-fixture.json',import.meta.url),'utf8'));
     const runtime=fixture.deployments[0];
