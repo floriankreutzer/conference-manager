@@ -1539,8 +1539,7 @@ for (const language of ['de', 'en']) {
   });
 }
 
-function confirmedRequestFixture() {
-  const date = futureDate();
+function confirmedRequestFixture(date = futureDate()) {
   return {
     id: REQUEST_ID,
     roomId: 'room-a',
@@ -1579,8 +1578,8 @@ function bookingChangeFixture(status = 'pending') {
   };
 }
 
-function confirmedV2RequestFixture() {
-  const request = confirmedRequestFixture();
+function confirmedV2RequestFixture(date) {
+  const request = confirmedRequestFixture(date);
   return appliedRequest({ ...request, version: 0 }, request).proposedRequest;
 }
 
@@ -5998,9 +5997,15 @@ test('MGR-05 MGR-07 MGR-13: Manager confirmation requires review and cancellatio
   await expect(page.getByRole('button', { name: /löschen|delete/i })).toHaveCount(0);
 });
 
+// Jan 1 in Berlin while the UTC year is still 2026. Node fixtures and browser
+// time must share a reporting year even when the real clock crosses December.
+const reportAsOf = '2026-12-31T23:30:00.000Z';
+const reportBookingDate = '2027-01-15';
+
 test('MGR-10: reports render server results and date periods with localized hours, empty recovery and reflow', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(reportAsOf));
   const fixture = await installProductionApplicationFixture(page, { roles: ['employee', 'conference_manager'] });
-  const request = confirmedV2RequestFixture();
+  const request = confirmedV2RequestFixture(reportBookingDate);
   const ranges = [];
   await page.route(`${ORIGIN}/api/v1/application/reports/requests?**`, async (route) => {
     const url = new URL(route.request().url());
@@ -6009,7 +6014,7 @@ test('MGR-10: reports render server results and date periods with localized hour
     ranges.push({ fromInclusive, toExclusive });
     const included = request.startsAt >= fromInclusive && request.startsAt < toExclusive;
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-      schemaVersion: 2, asOf: '2026-09-01T12:00:00.000Z',
+      schemaVersion: 2, asOf: reportAsOf,
       range: { field: 'startsAt', fromInclusive, toExclusive, timeZone: 'UTC' },
       requests: included ? [request] : [], page: { limit: 10, complete: true, nextCursor: null },
     }) });
@@ -6020,6 +6025,11 @@ test('MGR-10: reports render server results and date periods with localized hour
   const results = page.locator('[data-report-content]');
   await expect(results.getByRole('table', { name: 'Raumauslastung' })).toContainText('Room A');
   await expect(results).toContainText('Operative Hinweise');
+  expect(ranges.at(-1)).toEqual({ fromInclusive: '2026-12-31T23:00:00.000Z', toExclusive: '2027-12-31T23:00:00.000Z' });
+  await page.locator('#managerReportDate').fill('2026-12-31');
+  await page.locator('#managerReportDate').dispatchEvent('change');
+  await expect(results).toContainText('Keine bestätigten Raumbuchungen im Zeitraum.');
+  expect(ranges.at(-1)).toEqual({ fromInclusive: '2025-12-31T23:00:00.000Z', toExclusive: '2026-12-31T23:00:00.000Z' });
   await page.locator('#managerReportPeriod').selectOption('DAY');
   await page.locator('#managerReportDate').fill('2026-03-29');
   await page.locator('#managerReportDate').dispatchEvent('change');
@@ -7093,11 +7103,12 @@ for (const language of ['de', 'en']) {
 
 for (const language of ['de', 'en']) {
   test(`CO-318: report room scope, complete totals, unavailable source and reset remain consistent in ${language}`, async ({ page }, testInfo) => {
+    await page.clock.setFixedTime(new Date(reportAsOf));
     await page.addInitScript((value) => localStorage.setItem('conference_language_v1', value), language);
     const catalog = catalogPayload();
     catalog.catalog.rooms.push({ ...catalog.catalog.rooms[0], id: 'room-b', name: 'Second room' });
     const fixture = await installProductionApplicationFixture(page, { roles: ['employee', 'conference_manager'], catalog });
-    const first = { ...confirmedV2RequestFixture(), id: '66666666-6666-4666-8666-000000000000' };
+    const first = { ...confirmedV2RequestFixture(reportBookingDate), id: '66666666-6666-4666-8666-000000000000' };
     const second = { ...first, id: '66666666-6666-4666-8666-000000000001', roomId: 'room-b',
       internalParticipants: 4, endsAt: new Date(Date.parse(first.startsAt) + 1800000).toISOString(),
       pricing: { ...first.pricing, room: { ...first.pricing.room, id: 'room-b', name: 'Second room' } } };
@@ -7114,7 +7125,7 @@ for (const language of ['de', 'en']) {
       const fromInclusive = url.searchParams.get('from');
       const toExclusive = url.searchParams.get('to');
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        schemaVersion: 2, asOf: '2026-09-01T12:00:00.000Z',
+        schemaVersion: 2, asOf: reportAsOf,
         range: { field: 'startsAt', fromInclusive, toExclusive, timeZone: 'UTC' },
         requests: empty ? [] : fixture.requests().filter((value) => value.startsAt >= fromInclusive && value.startsAt < toExclusive),
         page: { limit: 10, complete: true, nextCursor: null },
@@ -7158,6 +7169,7 @@ for (const language of ['de', 'en']) {
     await expect(metrics).toHaveText(['3', '2', '6', language === 'de' ? '1,5' : '1.5', '0']);
     await expect(page.locator('#managerReportRoom')).toHaveValue('');
     await expect(reset).toBeFocused();
+    await expect(page.locator('#managerReportDate')).toHaveValue('2027-01-01');
     for (const width of [390, 768, 1366]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
