@@ -16,11 +16,28 @@ async function openBusiness(page, section, localDiagnostics) {
   await expect(page.locator('#viewTitle')).toBeFocused();
 }
 
-async function downloadCsv(panel, page, name) {
-  const pending = page.waitForEvent('download');
-  await panel.getByRole('button', { name, exact: true }).click();
-  const download = await pending;
-  return readFile(await download.path(), 'utf8');
+async function downloadCsv(panel, page, aggregate, type, operation) {
+  const name = operation === 'template' ? 'Vorlage herunterladen' : 'Aktuellen Stand exportieren';
+  const button = panel.getByRole('button', { name, exact: true });
+  const endpoint = `${ORIGINS.customer}/api/v1/tenant/settings/${aggregate}/bulk/${type}/${operation}`;
+  return test.step(`CSV ${type} ${operation}`, async () => {
+    // After a reload, scroll past the catalogue and settle the actual pointer
+    // target before arming the independent HTTP and browser download checks.
+    await expect(panel.locator('select')).toHaveValue(type);
+    await button.scrollIntoViewIfNeeded();
+    await button.click({ trial: true, timeout: 15_000 });
+    await expect(button).toBeInViewport();
+    const [, download] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'GET'
+        && response.url() === endpoint, { timeout: 15_000 }).then(response => {
+        expect(response.status(), `CSV ${type} ${operation} HTTP status`).toBe(200);
+      }),
+      page.waitForEvent('download', { timeout: 20_000 }),
+      button.click({ timeout: 15_000 }),
+    ]);
+    expect(await download.failure()).toBeNull();
+    return readFile(await download.path(), 'utf8');
+  });
 }
 
 test('Business CSV validates, applies, reloads and reimports every owned data type against PostgreSQL', async ({ browser }, testInfo) => {
@@ -53,9 +70,9 @@ test('Business CSV validates, applies, reloads and reimports every owned data ty
       diagnostics?.stop();
       let panel = page.locator('[data-tenant-bulk-transfer]');
       await panel.locator('select').selectOption(type);
-      const template = await downloadCsv(panel, page, 'Vorlage herunterladen');
+      const template = await downloadCsv(panel, page, aggregate, type, 'template');
       expect(tenantBulkCsvToDocument(template, type).rows).toEqual([]);
-      const beforeCsv = await downloadCsv(panel, page, 'Aktuellen Stand exportieren');
+      const beforeCsv = await downloadCsv(panel, page, aggregate, type, 'export');
       const before = tenantBulkCsvToDocument(beforeCsv, type);
       expect(before.rows.length).toBeGreaterThan(0);
       const changed = { ...before, rows: [{ ...before.rows[0], name: `${before.rows[0].name} CSV` }] };
@@ -80,7 +97,7 @@ test('Business CSV validates, applies, reloads and reimports every owned data ty
       diagnostics?.stop();
       panel = page.locator('[data-tenant-bulk-transfer]');
       await panel.locator('select').selectOption(type);
-      const exported = await downloadCsv(panel, page, 'Aktuellen Stand exportieren');
+      const exported = await downloadCsv(panel, page, aggregate, type, 'export');
       const reimported = tenantBulkCsvToDocument(exported, type);
       expect(reimported.rows.find((row) => row.id === changed.rows[0].id).name).toBe(changed.rows[0].name);
       await panel.locator('input[type="file"]').setInputFiles({ name: `${type}-reimport.csv`, mimeType: 'text/csv', buffer: Buffer.from(exported) });
