@@ -6656,6 +6656,18 @@ for (const language of ['de', 'en']) {
     await expect(notice).toBeFocused();
     if (language === 'en') {
       await page.locator('#primaryNavigation button[aria-haspopup="dialog"]').click();
+      // Move focus as soon as the translated control is mounted, before any
+      // queued focus callbacks. A later frame must not take it back.
+      await page.evaluate(() => {
+        const previous = document.querySelector('[data-ux-submission-success]');
+        const observer = new MutationObserver(() => {
+          const current = document.querySelector('[data-ux-submission-success]');
+          if (!current || current === previous) return;
+          observer.disconnect();
+          current.querySelector('button').focus();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      });
       await page.getByRole('dialog').locator('#profileLanguage').selectOption('en');
       await expect(page.getByRole('dialog')).toHaveCount(0);
     }
@@ -6663,6 +6675,11 @@ for (const language of ['de', 'en']) {
       ? 'Anfrage erfolgreich gesendet' : 'Request sent successfully');
     const close = notice.getByRole('button', { name: language === 'de' ? 'Schließen' : 'Close', exact: true });
     const card = page.locator(`[data-production-request-id="${REQUEST_ID}"]`);
+    if (language === 'en') {
+      await close.waitFor();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      await expect(close).toBeFocused();
+    }
     await page.evaluate(() => document.fonts.ready);
     for (const width of [390, 683, 768, 1366]) {
       await page.setViewportSize({ width, height: 900 });

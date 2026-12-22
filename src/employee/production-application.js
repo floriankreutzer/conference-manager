@@ -2206,9 +2206,10 @@ export function createProductionEmployeeApplication({
       });
       notice.append(copy, close);
       root.prepend(notice);
-      requestAnimationFrame(() => {
-        if (isCurrent(generation) && notice.isConnected) notice.focus();
-      });
+      // Announce the mounted result without overriding a later keyboard action.
+      const active = document.activeElement;
+      if (isCurrent(generation) && notice.isConnected
+        && (active === document.body || active === document.getElementById('viewTitle'))) notice.focus();
     };
 
     async function refresh(focusRequestId = null, refreshControl = null) {
