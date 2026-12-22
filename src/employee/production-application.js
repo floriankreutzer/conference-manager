@@ -766,30 +766,118 @@ export function createProductionEmployeeApplication({
       el('legend', { className: 'sr-only', text: t('production.employee.roomOptions') }),
       roomSelectionGrid,
     ]);
-    const renderRoomControls = () => {
-      clear(roomSelectionGrid);
-      const participants = (safeParticipantCount(internal.value) || 0)
-        + (safeParticipantCount(external.value) || 0);
-      const selectedRoom = rooms.find((entry) => entry.id === room.value);
-      if (selectedRoom && !roomSupportsParticipants(
-        selectedRoom,
-        participants,
-        requestCatalog.bookingPolicy?.rules?.maximumParticipants,
-      )) room.value = '';
-      rooms.forEach((entry, index) => {
-        const assets = roomAssetPreviewState(entry);
+    // Room metadata is fixed for this editor. Rebuilding private no-store images
+    // on every keystroke can exhaust the authenticated request budget in WebKit.
+    const updateRoomCards = rooms.map((entry, index) => {
+      const assets = roomAssetPreviewState(entry);
+      const capacityStatusDescriptionId = `productionRoomCapacityStatus-${index}`;
+      const capacityDescriptionId = `productionRoomCapacity-${index}`;
+      const roomStateDescriptionId = `productionRoomState-${index}`;
+      const roomNameId = `productionRoomName-${index}`;
+      const control = el('input', {
+        id: `productionRoomOption-${index}`,
+        attrs: {
+          type: 'radio',
+          name: 'productionRoomChoice',
+          value: entry.id,
+          required: 'required',
+          'aria-labelledby': roomNameId,
+        },
+      });
+      control.addEventListener('change', () => {
+        if (!control.checked) return;
+        room.value = entry.id;
+        room.dispatchEvent(new Event('input', { bubbles: true }));
+        room.dispatchEvent(new Event('change', { bubbles: true }));
+        if (isCurrentEditor()) control.focus();
+      });
+      const badge = el('span', { id: capacityStatusDescriptionId });
+      const capacity = el('p', { id: capacityDescriptionId });
+      const state = el('p', { id: roomStateDescriptionId });
+      const card = el('article', { dataset: { roomId: entry.id } }, [
+        control,
+        badge,
+        el('h3', { id: roomNameId }, [
+          el('label', { attrs: { for: control.id }, text: entry.name }),
+        ]),
+        capacity,
+      ]);
+      if (entry.price) {
+        card.appendChild(el('strong', {
+          className: 'price',
+          text: `${formatMoney(
+            Number(entry.price.amountMinor || 0) / 100,
+            entry.price.currency,
+          )} · ${t('room.cost')}`,
+        }));
+      }
+      const managed = managedRoomMedia(entry, demoMedia);
+      if (managed.floorplan || managed.media.length > 0) {
+        card.append(
+          roomPreviewVisual(
+            managed.floorplan || managed.media[0],
+            t('production.employee.roomAssetsAvailable', {
+              room: entry.name,
+              count: formatNumber(managed.media.length),
+            }),
+            'room-floorplan-preview',
+          ),
+          el('p', {
+            className: 'muted room-asset-summary',
+            text: t('production.employee.roomAssetsSummary', {
+              floorplan: managed.floorplan
+                ? t('production.employee.roomAssetAvailable')
+                : t('production.employee.roomAssetUnavailable'),
+              count: formatNumber(managed.media.length),
+            }),
+          }),
+        );
+      } else {
+        card.appendChild(el('p', {
+          className: 'muted room-asset-empty',
+          text: assets.hasFloorplan || assets.mediaCount
+            ? t('production.employee.roomAssetLoadError') : t('production.employee.roomAssetsEmpty'),
+        }));
+      }
+      const preview = button(t('production.employee.roomPreviewAction'), {
+        className: 'secondary room-preview-action',
+        attrs: { 'aria-haspopup': 'dialog' },
+      });
+      preview.addEventListener('click', () => {
+        authoritySurfaces.track(openRoomPreview(entry, preview, index, demoMedia));
+      });
+      card.appendChild(preview);
+      if (entry.equipment.length) {
+        card.appendChild(el('p', {
+          className: 'room-equipment',
+          text: t('production.employee.roomEquipment', { equipment: roomEquipmentNames(entry,catalog)
+            .map(name=>name ?? t('production.employee.roomEquipmentUnavailable')).join(', ') }),
+        }));
+      }
+      roomSelectionGrid.appendChild(card);
+      return (participants, currentKey) => {
         const supported = roomSupportsParticipants(
           entry,
           participants,
           requestCatalog.bookingPolicy?.rules?.maximumParticipants,
         );
         const selected = room.value === entry.id;
-        const capacityStatusDescriptionId = `productionRoomCapacityStatus-${index}`;
-        const capacityDescriptionId = `productionRoomCapacity-${index}`;
-        const roomStateDescriptionId = `productionRoomState-${index}`;
-        const roomNameId = `productionRoomName-${index}`;
-        const currentKey = availabilityKey(currentAvailabilityWindow());
-        const roomAvailabilityState = selected && availabilityStateKey !== null
+        card.className = `option-card${selected ? ' selected' : ''}${supported ? '' : ' disabled'}`;
+        control.checked = selected;
+        control.disabled = !supported;
+        control.setAttribute('aria-describedby', [
+          capacityStatusDescriptionId, capacityDescriptionId, ...(selected ? [roomStateDescriptionId] : []),
+        ].join(' '));
+        badge.className = `badge ${supported ? 'success' : 'danger'}`;
+        badge.textContent = supported
+          ? t('production.employee.roomCapacitySuitable')
+          : t('production.employee.roomCapacityInsufficient');
+        capacity.textContent = t('room.capacity', { capacity: entry.capacity, needed: participants });
+        if (!selected) {
+          state.remove();
+          return;
+        }
+        const roomAvailabilityState = availabilityStateKey !== null
           && currentKey === availabilityStateKey ? availabilityState : 'unchecked';
         const availabilityMessageKey = {
           available: 'production.employee.roomStateAvailable',
@@ -798,115 +886,25 @@ export function createProductionEmployeeApplication({
           error: 'production.employee.roomStateError',
           unchecked: 'production.employee.roomStateUnchecked',
         }[roomAvailabilityState];
-        const control = el('input', {
-          id: `productionRoomOption-${index}`,
-          attrs: {
-            type: 'radio',
-            name: 'productionRoomChoice',
-            value: entry.id,
-            required: 'required',
-            'aria-labelledby': roomNameId,
-            'aria-describedby': [
-              capacityStatusDescriptionId,
-              capacityDescriptionId,
-              ...(selected ? [roomStateDescriptionId] : []),
-            ].join(' '),
-          },
-          checked: selected,
-          disabled: !supported,
-        });
-        control.addEventListener('change', () => {
-          if (!control.checked) return;
-          const focusId = control.id;
-          room.value = entry.id;
-          room.dispatchEvent(new Event('input', { bubbles: true }));
-          room.dispatchEvent(new Event('change', { bubbles: true }));
-          // The radio list is rebuilt synchronously. Restore its focus in this
-          // interaction so a later frame cannot interrupt the next search edit.
-          if (isCurrentEditor()) root.querySelector(`#${focusId}`)?.focus();
-        });
-        const card = el('article', {
-          className: `option-card${selected ? ' selected' : ''}${supported ? '' : ' disabled'}`,
-          dataset: { roomId: entry.id },
-        }, [
-          control,
-          el('span', {
-            id: capacityStatusDescriptionId,
-            className: `badge ${supported ? 'success' : 'danger'}`,
-            text: supported
-              ? t('production.employee.roomCapacitySuitable')
-              : t('production.employee.roomCapacityInsufficient'),
-          }),
-          el('h3', { id: roomNameId }, [
-            el('label', { attrs: { for: control.id }, text: entry.name }),
-          ]),
-          el('p', {
-            id: capacityDescriptionId,
-            text: t('room.capacity', { capacity: entry.capacity, needed: participants }),
-          }),
-          selected ? el('p', {
-            id: roomStateDescriptionId,
-            className: roomAvailabilityState === 'available'
-              ? 'validation-ok'
-              : (['occupied', 'error'].includes(roomAvailabilityState) ? 'validation-bad' : 'muted'),
-            dataset: { roomAvailabilityState },
-            text: t(availabilityMessageKey),
-          }) : null,
-        ]);
-        if (entry.price) {
-          card.appendChild(el('strong', {
-            className: 'price',
-            text: `${formatMoney(
-              Number(entry.price.amountMinor || 0) / 100,
-              entry.price.currency,
-            )} · ${t('room.cost')}`,
-          }));
-        }
-        const managed = managedRoomMedia(entry, demoMedia);
-        if (managed.floorplan || managed.media.length > 0) {
-          card.append(
-            roomPreviewVisual(
-              managed.floorplan || managed.media[0],
-              t('production.employee.roomAssetsAvailable', {
-                room: entry.name,
-                count: formatNumber(managed.media.length),
-              }),
-              'room-floorplan-preview',
-            ),
-            el('p', {
-              className: 'muted room-asset-summary',
-              text: t('production.employee.roomAssetsSummary', {
-                floorplan: managed.floorplan
-                  ? t('production.employee.roomAssetAvailable')
-                  : t('production.employee.roomAssetUnavailable'),
-                count: formatNumber(managed.media.length),
-              }),
-            }),
-          );
-        } else {
-          card.appendChild(el('p', {
-            className: 'muted room-asset-empty',
-            text: assets.hasFloorplan || assets.mediaCount
-              ? t('production.employee.roomAssetLoadError') : t('production.employee.roomAssetsEmpty'),
-          }));
-        }
-        const preview = button(t('production.employee.roomPreviewAction'), {
-          className: 'secondary room-preview-action',
-          attrs: { 'aria-haspopup': 'dialog' },
-        });
-        preview.addEventListener('click', () => {
-          authoritySurfaces.track(openRoomPreview(entry, preview, index, demoMedia));
-        });
-        card.appendChild(preview);
-        if (entry.equipment.length) {
-          card.appendChild(el('p', {
-            className: 'room-equipment',
-            text: t('production.employee.roomEquipment', { equipment: roomEquipmentNames(entry,catalog)
-              .map(name=>name ?? t('production.employee.roomEquipmentUnavailable')).join(', ') }),
-          }));
-        }
-        roomSelectionGrid.appendChild(card);
-      });
+        state.className = roomAvailabilityState === 'available'
+          ? 'validation-ok'
+          : (['occupied', 'error'].includes(roomAvailabilityState) ? 'validation-bad' : 'muted');
+        state.dataset.roomAvailabilityState = roomAvailabilityState;
+        state.textContent = t(availabilityMessageKey);
+        if (!state.parentNode) capacity.after(state);
+      };
+    });
+    const renderRoomControls = () => {
+      const participants = (safeParticipantCount(internal.value) || 0)
+        + (safeParticipantCount(external.value) || 0);
+      const selectedRoom = rooms.find((entry) => entry.id === room.value);
+      if (selectedRoom && !roomSupportsParticipants(
+        selectedRoom,
+        participants,
+        requestCatalog.bookingPolicy?.rules?.maximumParticipants,
+      )) room.value = '';
+      const currentKey = availabilityKey(currentAvailabilityWindow());
+      updateRoomCards.forEach((update) => update(participants, currentKey));
       filterRooms();
     };
     let roomSelectionWasCleared = false;
@@ -2208,9 +2206,10 @@ export function createProductionEmployeeApplication({
       });
       notice.append(copy, close);
       root.prepend(notice);
-      requestAnimationFrame(() => {
-        if (isCurrent(generation) && notice.isConnected) notice.focus();
-      });
+      // Announce the mounted result without overriding a later keyboard action.
+      const active = document.activeElement;
+      if (isCurrent(generation) && notice.isConnected
+        && (active === document.body || active === document.getElementById('viewTitle'))) notice.focus();
     };
 
     async function refresh(focusRequestId = null, refreshControl = null) {

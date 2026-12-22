@@ -162,6 +162,7 @@ test(`CO-302 CO-303 actual qualified roots: ${scenario}, ${scenario==='expired-h
       .test(JSON.stringify({ local: Object.entries(localStorage),session: Object.entries(sessionStorage) })));
     expect(storageClean).toBe(true);
     const traffic=edge.evidence();
+    expect(traffic.requests.some(event=>event.surface==='customer' && event.status===429)).toBe(false);
     expect(traffic.requests.some(event=>event.surface==='platform' && event.path==='/api/v1/platform/auth/delegation/arrive'
       && event.method==='GET' && event.status===303 && event.fetchSite==='cross-site' && !event.cookiePresent)).toBe(true);
     expect(traffic.requests.filter(event=>event.path==='/api/v1/auth/delegation/callback' && event.method==='GET'

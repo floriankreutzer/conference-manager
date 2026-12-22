@@ -24,9 +24,9 @@
     "check:format": "node scripts/check-style.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@playwright/test": "1.66.0",
-    "es-module-lexer": "3.0.5"
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.1",
+    "es-module-lexer": "3.0.6"
   },
   "engines": {
     "node": ">=22"
